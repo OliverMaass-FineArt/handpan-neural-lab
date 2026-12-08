@@ -1,0 +1,38 @@
+name: Windows Neural Lab
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: astral-sh/setup-uv@v6
+      - name: Install UI dependencies
+        run: python -m pip install -r requirements-ui.txt
+      - name: DSP tests
+        run: python -m unittest discover -s tests -v
+      - name: Compile desktop application
+        run: python -m PyInstaller --noconfirm --clean --onedir --windowed --name HandpanPureNeuralLab --collect-all sounddevice --collect-all _sounddevice_data --collect-all soundfile app.py
+      - name: Add independent neural runtime launcher
+        shell: pwsh
+        run: |
+          $dest = 'dist/HandpanPureNeuralLab'
+          Copy-Item backend.py,dsp.py,README.md,THIRD_PARTY.md -Destination $dest
+          Copy-Item (Get-Command uv.exe).Source -Destination "$dest/uv.exe" -ErrorAction Stop
+          $p = Start-Process -FilePath "$dest/HandpanPureNeuralLab.exe" -ArgumentList '--smoke-test' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Smoke test failed: $($p.ExitCode)" }
+      - name: Pack portable Windows application
+        shell: pwsh
+        run: Compress-Archive -Path dist/HandpanPureNeuralLab -DestinationPath HandpanPureNeuralLab-Windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HandpanPureNeuralLab-Windows-x64
+          path: HandpanPureNeuralLab-Windows-x64.zip
+          if-no-files-found: error
