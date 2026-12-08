@@ -9,7 +9,7 @@ from dsp import *
 ROOT=Path(sys.executable).parent if getattr(sys,'frozen',False) else Path(__file__).resolve().parent
 DATA=Path(os.environ.get('LOCALAPPDATA',str(Path.home()/'.local/share')))/'HandpanPureNeuralLab'
 DATA.mkdir(parents=True,exist_ok=True)
-VERSION='0.1.0'
+VERSION='0.1.2'
 BACKEND_VERSION='audio-separator[cpu]==0.49.1'
 ENV=DATA/'runtime-0.1'; PY=ENV/('Scripts/python.exe' if os.name=='nt' else 'bin/python')
 UV=ROOT/('uv.exe' if os.name=='nt' else 'uv')
@@ -54,9 +54,10 @@ class Lab:
         main=ttk.Frame(root,padding=18); main.pack(fill='both',expand=True)
         ttk.Label(main,text='H A N D P A N   P U R E',font=('Segoe UI',24,'bold'),foreground='#85e0c7').pack(anchor='w'); ttk.Label(main,text='NEURAL STEM RESTORATION  /  WINDOWS RESEARCH LAB',foreground='#93aab1').pack(anchor='w',pady=(0,12))
         top=ttk.Frame(main); top.pack(fill='x'); self.openbtn=ttk.Button(top,text='Aufnahme öffnen',command=self.open); self.openbtn.pack(side='left'); self.filename=ttk.Label(top,text='Keine Aufnahme geladen'); self.filename.pack(side='left',padx=12); self.setupbtn=ttk.Button(top,text='KI-Engine installieren / prüfen',command=lambda:self.launch(self.install)); self.setupbtn.pack(side='right')
-        opts=ttk.LabelFrame(main,text='  01  /  Separation  ',padding=10); opts.pack(fill='x',pady=12); self.model=tk.StringVar(value='Normal'); self.device=tk.StringVar(value='CPU'); self.stress=tk.BooleanVar(value=True); self.duration=tk.StringVar(value='20'); self.startsec=tk.StringVar(value='0'); self.makeup=tk.StringVar(value='24')
+        opts=ttk.LabelFrame(main,text='  01  /  Separation  ',padding=10); opts.pack(fill='x',pady=12); self.model=tk.StringVar(value='Normal'); self.device=tk.StringVar(value='CPU'); self.stress=tk.BooleanVar(value=True); self.duration=tk.StringVar(value='20'); self.startsec=tk.StringVar(value='0'); self.makeup=tk.StringVar(value='24'); self.profile=tk.StringVar(value='Leise')
         row=ttk.Frame(opts); row.pack(fill='x'); ttk.Label(row,text='Modell').pack(side='left'); self.modelbox=ttk.Combobox(row,textvariable=self.model,values=['Normal','Aggressive','Beide'],state='readonly',width=15); self.modelbox.pack(side='left',padx=7); ttk.Label(row,text='Gerät').pack(side='left',padx=(10,0)); ttk.Combobox(row,textvariable=self.device,values=['CPU','Auto (CUDA falls verfügbar)'],state='readonly',width=25).pack(side='left',padx=7); self.runbtn=ttk.Button(row,text='STEMS TRENNEN',style='Accent.TButton',command=self.run); self.runbtn.pack(side='right'); self.cancelbtn=ttk.Button(row,text='Abbrechen',command=self.cancel,state='disabled'); self.cancelbtn.pack(side='right',padx=8)
         row=ttk.Frame(opts); row.pack(fill='x',pady=(8,0)); ttk.Checkbutton(row,text='Kompressor-Stresstest (−32 dB / 6:1)',variable=self.stress).pack(side='left'); ttk.Label(row,text='Makeup dB').pack(side='left',padx=(12,3)); ttk.Entry(row,textvariable=self.makeup,width=5).pack(side='left'); ttk.Label(row,text='Start s').pack(side='left',padx=(12,3)); ttk.Entry(row,textvariable=self.startsec,width=6).pack(side='left'); ttk.Label(row,text='Dauer s (0 = Rest)').pack(side='left',padx=(12,3)); ttk.Entry(row,textvariable=self.duration,width=6).pack(side='left')
+        row=ttk.Frame(opts); row.pack(fill='x',pady=(8,0)); ttk.Label(row,text='CPU-Leistung').pack(side='left'); ttk.Combobox(row,textvariable=self.profile,values=['Leise','Ausgewogen','Maximum'],state='readonly',width=16).pack(side='left',padx=7); ttk.Label(row,text='Leise: 1 Thread · Ausgewogen: bis 4 · Maximum: alle',foreground='#93aab1').pack(side='left',padx=6)
         aud=ttk.LabelFrame(main,text='  02  /  A/B-Monitoring  ',padding=10); aud.pack(fill='x'); self.wave=tk.Canvas(aud,bg='#0c1519',height=100,highlightthickness=0); self.wave.pack(fill='x'); self.wave.bind('<Configure>',lambda e:self.draw()); self.wave.bind('<Button-1>',self.wave_seek)
         self.pos=tk.DoubleVar(value=0); self.seek=ttk.Scale(aud,from_=0,to=1,variable=self.pos,command=self.seek_to); self.seek.pack(fill='x'); self.seek.bind('<ButtonPress-1>',lambda e:setattr(self,'scrubbing',True)); self.seek.bind('<ButtonRelease-1>',lambda e:setattr(self,'scrubbing',False)); row=ttk.Frame(aud); row.pack(fill='x'); ttk.Button(row,text='▶ Play',command=self.play).pack(side='left'); ttk.Button(row,text='■ Stop',command=self.player.stop).pack(side='left',padx=4); ttk.Button(row,text='↤ Start',command=lambda:self.player.seek(0)).pack(side='left'); self.time=ttk.Label(row,text='0.0 s'); self.time.pack(side='left',padx=12); self.listen=tk.StringVar(value='Original'); self.listenbox=ttk.Combobox(row,textvariable=self.listen,values=['Original'],state='readonly',width=20); self.listenbox.pack(side='left',padx=5); self.listenbox.bind('<<ComboboxSelected>>',lambda e:self.update_monitor()); ttk.Button(row,text='A/B',command=self.ab).pack(side='left'); self.loop=tk.BooleanVar(value=False); ttk.Checkbutton(row,text='Loop',variable=self.loop,command=self.loop_changed).pack(side='right')
         row=ttk.Frame(aud); row.pack(fill='x',pady=(8,0)); ttk.Label(row,text='Noise Cancellation').pack(side='left'); self.strength=tk.DoubleVar(value=100); self.strlabel=ttk.Label(row,text='100 %'); ttk.Scale(row,from_=0,to=100,variable=self.strength,command=self.strength_changed).pack(side='left',fill='x',expand=True,padx=8); self.strlabel.pack(side='left'); ttk.Label(row,text='Monitor dB').pack(side='left',padx=(20,5)); self.gain=tk.DoubleVar(value=-12); ttk.Scale(row,from_=-36,to=12,variable=self.gain,command=self.gain_changed,length=110).pack(side='left'); self.gainlabel=ttk.Label(row,text='−12 dB'); self.gainlabel.pack(side='left'); self.gain_changed(-12)
@@ -73,12 +74,14 @@ class Lab:
             try: fn(); self.emit('done','Abgebrochen.' if self.cancelled else 'Bereit.')
             except Exception as e: self.emit('error',('Abgebrochen.' if self.cancelled else str(e),traceback.format_exc()))
         threading.Thread(target=task,daemon=True).start()
-    def command(self,args):
+    def command(self,args,low_priority=False):
         if self.cancelled: raise RuntimeError('Abgebrochen')
         self.emit('log','> '+' '.join(str(x) for x in args)); env=os.environ.copy(); env['PYTHONUTF8']='1'; env['PYTHONUNBUFFERED']='1'; env['UV_PYTHON_INSTALL_DIR']=str(DATA/'python'); env['UV_CACHE_DIR']=str(DATA/'uv-cache'); env['UV_NO_PROGRESS']='1'
         if os.name=='nt' and getattr(sys,'frozen',False):
             import ctypes; ctypes.windll.kernel32.SetDllDirectoryW(None)
-        self.proc=subprocess.Popen([str(x) for x in args],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding='utf-8',errors='replace',env=env,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+        flags=getattr(subprocess,'CREATE_NO_WINDOW',0)
+        if low_priority and os.name=='nt': flags |= subprocess.BELOW_NORMAL_PRIORITY_CLASS
+        self.proc=subprocess.Popen([str(x) for x in args],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding='utf-8',errors='replace',env=env,creationflags=flags)
         try:
             for line in self.proc.stdout: self.emit('log',line.rstrip())
             rc=self.proc.wait()
@@ -103,15 +106,15 @@ class Lab:
             start=float(self.startsec.get().replace(',','.')); duration=float(self.duration.get().replace(',','.')); makeup=float(self.makeup.get().replace(',','.'))
             if not all(np.isfinite([start,duration,makeup])) or not 0<=start<len(self.x)/self.sr or duration<0 or not 0<=makeup<=36: raise ValueError('Start/Dauer oder Makeup ungültig (0–36 dB).')
         except ValueError as e: messagebox.showerror('Parameter',str(e)); return
-        x=self.x[round(start*self.sr):None if duration==0 else round((start+duration)*self.sr)].copy(); sr=self.sr; models=['Normal','Aggressive'] if self.model.get()=='Beide' else [self.model.get()]; stress=self.stress.get(); cpu=self.device.get()=='CPU'; self.player.stop(); self.results={}; self.workspace=None; self.ab_target=None; self.listen.set('Original'); self.listenbox.config(values=['Original']); self.active_input=self.x; self.update_monitor()
+        x=self.x[round(start*self.sr):None if duration==0 else round((start+duration)*self.sr)].copy(); sr=self.sr; models=['Normal','Aggressive'] if self.model.get()=='Beide' else [self.model.get()]; stress=self.stress.get(); cpu=self.device.get()=='CPU'; profile={'Leise':'quiet','Ausgewogen':'balanced','Maximum':'full'}[self.profile.get()]; self.player.stop(); self.results={}; self.workspace=None; self.ab_target=None; self.listen.set('Original'); self.listenbox.config(values=['Original']); self.active_input=self.x; self.update_monitor()
         def work():
             self.install(); source,comp=compressor(x,sr,makeup=makeup) if stress else (x,{})
             job=Path(tempfile.mkdtemp(prefix='job-',dir=DATA)); write_audio(job/'original.wav',x,sr); write_audio(job/'input.wav',source,sr); self.emit('input',(source,x,sr,job,comp))
             for model in models:
                 if self.cancelled: raise RuntimeError('Abgebrochen')
-                out=job/model; cmd=[PY,ROOT/'backend.py','--input',job/'input.wav','--output',out,'--models',DATA/'models','--model',model];
+                out=job/model; cmd=[PY,ROOT/'backend.py','--input',job/'input.wav','--output',out,'--models',DATA/'models','--model',model,'--profile',profile];
                 if cpu: cmd+=['--cpu']
-                self.command(cmd); clean,rs=read_audio(out/'handpan.wav'); noise,ns=read_audio(out/'noise.wav'); stats=json.loads((out/'report.json').read_text());
+                self.command(cmd,low_priority=profile!='full'); clean,rs=read_audio(out/'handpan.wav'); noise,ns=read_audio(out/'noise.wav'); stats=json.loads((out/'report.json').read_text());
                 if rs!=sr or ns!=sr or clean.shape!=source.shape or noise.shape!=source.shape: raise RuntimeError('Stem-Format stimmt nicht mit Eingang überein')
                 self.emit('result',(model,clean,noise,stats))
         self.launch(work)
@@ -130,7 +133,7 @@ class Lab:
                 elif typ=='input':
                     self.active_input,self.segment_original,self.sr,self.workspace,self.comp=v; self.listen.set('Input'); self.listenbox.config(values=['Original','Input']); self.player.load(self.active_input,self.sr,True); self.seek.config(to=len(self.active_input)/self.sr); self.draw(); self.logline('Kompressor: '+json.dumps(self.comp));
                 elif typ=='result':
-                    model,clean,noise,stats=v; self.results[model]=(clean,noise,stats); self.listenbox.config(values=['Original','Input']+[f'{m} · {k}' for m in self.results for k in ('Handpan','Noise')]); self.listen.set(f'{model} · Handpan'); self.update_monitor(); self.stats.config(text=f"{model}  |  Ruheabsenkung: {stats['quiet_attenuation_db'] if stats['quiet_attenuation_db'] is not None else float('nan'):.2f} dB  |  Nulltest Peak: {stats['null_peak_dbfs']:.1f} dBFS\nNoise RMS: {stats['noise_rms_dbfs']:.1f} dBFS  ·  kein Nachweis reiner Rauschtrennung")
+                    model,clean,noise,stats=v; self.logline(f"Inferenz: {stats.get('inference_seconds',0):.1f} s | CPU-Threads: {stats.get('cpu_threads','?')} | Profil: {stats.get('performance_profile','?')}"); self.results[model]=(clean,noise,stats); self.listenbox.config(values=['Original','Input']+[f'{m} · {k}' for m in self.results for k in ('Handpan','Noise')]); self.listen.set(f'{model} · Handpan'); self.update_monitor(); self.stats.config(text=f"{model}  |  Ruheabsenkung: {stats['quiet_attenuation_db'] if stats['quiet_attenuation_db'] is not None else float('nan'):.2f} dB  |  Nulltest Peak: {stats['null_peak_dbfs']:.1f} dBFS\nNoise RMS: {stats['noise_rms_dbfs']:.1f} dBFS  ·  kein Nachweis reiner Rauschtrennung")
                 elif typ in ('done','error'):
                     self.busy=False; self.progress.stop(); self.status.config(text=v if typ=='done' else v[0]); self.openbtn.config(state='normal'); self.runbtn.config(state='normal'); self.setupbtn.config(state='normal'); self.cancelbtn.config(state='disabled'); self.exportbtn.config(state='normal' if self.results else 'disabled');
                     if typ=='error': self.logline(v[1]);
